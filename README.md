@@ -1,0 +1,110 @@
+# Maggy plugins
+
+The official plugin registry (`@maggy`) for [Maggy](https://github.com/xavieroyj/maggy), the ESP32 desk pet. The Maggy
+app is the store: it reads the signed index published from this repository,
+
+```
+https://xavieroyj.github.io/maggy-plugins/registry.json        the index
+https://xavieroyj.github.io/maggy-plugins/registry.json.sig    Ed25519 signature over the index's exact bytes
+https://xavieroyj.github.io/maggy-plugins/<name>.json          one manifest per plugin
+```
+
+Plugins arrive as pull requests here. CI checks them, the owner reviews and merges, and CI on `main` builds, signs and
+publishes the index. **Nothing is published by hand.**
+
+## What a plugin is
+
+**Data, never code.** A plugin is one JSON manifest. The phone app turns it, plus the settings the user typed, into a small
+*job*; Maggy runs the job on its own Wi-Fi: it fetches one public HTTPS API on a schedule and shows the result as a page
+(a title, an icon, a big value, up to four rows or a rotating list). No code from a plugin runs on the phone or on Maggy,
+and a plugin can only reach the hosts it declares.
+
+The manifest is described by [`manifest.schema.json`](manifest.schema.json) (point your editor at it with
+`"$schema": "../../manifest.schema.json"`, as the official ones do: it completes and checks as you type), and in full in
+the design document, [PLUGINS.md §4 and §6](https://github.com/xavieroyj/maggy) (private for now; the schema's
+descriptions and the two official plugins are the reference until it is public). Start from the one that is closest to
+yours: [`plugins/weather`](plugins/weather) (settings, a place, a lookup table) or [`plugins/hacker-news`](plugins/hacker-news)
+(a rotating list, no settings).
+
+```
+plugins/<name>/manifest.json            the plugin; "id" is "@maggy/<name>"
+plugins/<name>/samples/settings.json    example settings (what a user might type)
+plugins/<name>/samples/*.response.json  recorded responses of the API (at least one)
+registry.config.json                    namespace, name and the public key of the registry
+revoked.json                            plugins turned off on every phone (see Revocation)
+tools/maggy-plugin-check.mjs            the checker CI runs (a single file; Node 22+)
+```
+
+## Checking locally
+
+```
+node tools/maggy-plugin-check.mjs check plugins/
+node tools/maggy-plugin-check.mjs check plugins/ --published https://xavieroyj.github.io/maggy-plugins/registry.json
+```
+
+No `npm install`: the file is self-contained. The second form also applies the version rules. What is checked, for each
+plugin, with a message that names the file and field:
+
+- the manifest passes the schema and the compiler's own checks (templates, filters, hosts, secrets, icons, limits);
+- the id is `@maggy/<name>` and the folder is `plugins/<name>/`;
+- `samples/settings.json` and at least one `samples/*.response.json` exist and are JSON; the manifest **compiles with the
+  sample settings**, and the compiled job is at most 4096 bytes;
+- **every response path the glance reads exists in at least one sample response** (`$.current.temperature_2m`, the paths
+  inside an `each`, ...). Record a real response with `curl`; trim it if it is long (Maggy reads at most 64 KB), but keep
+  every field the plugin uses;
+- versions (below).
+
+To try the whole publishing chain with a throwaway key, `build plugins/ out/` and `sign out/registry.json`
+(`MAGGY_REGISTRY_KEY` holds the PEM) are what CI runs; `verify out/registry.json` checks the result.
+
+## Review rules
+
+A person reads every pull request. A plugin is accepted when:
+
+- **Hosts are public HTTPS APIs** that anyone can call, with a publicly trusted certificate, and the plugin needs nothing
+  else to run. Domain names only (no IP addresses, no `.local`, no ports); at most 4. No hosts that exist to track people,
+  no URL shorteners or redirectors, no host the author controls only to see who uses it (an *adapter* the author hosts is
+  allowed only if it is needed to turn an API into one response, is public, and is named plainly in the description).
+- **What is sent is shown.** The install screen tells the user which of their settings go to which host ("Your place is sent
+  to api.open-meteo.com"). Do not put settings in a request that the plugin does not need. Secrets (API keys) go only in the
+  URL or a header of a request to a declared host, never on Maggy's screen.
+- **No tracking**: no user identifiers, device identifiers or analytics parameters in URLs or headers.
+- **A fair poll rate**: no more often than the API's terms allow, never under 5 minutes. Say in the description what the
+  plugin needs (an account, a key) and where to get it.
+- **It does what its name and description say**, with honest text and a fitting icon (one of Maggy's 49 icons).
+- Terms of use of the API allow this use. Public APIs that need no key are preferred.
+
+## Versioning
+
+`version` is SemVer. CI compares every manifest with the published one:
+
+- a changed manifest needs a **higher** version; a published version's manifest **never changes** (the index pins each
+  manifest by SHA-256);
+- a plugin that disappears from `plugins/` leaves the store; phones that have it keep it. To turn it off, revoke it.
+
+Updates are never automatic: the app shows "Update available" and the user taps Update. If the new version adds hosts,
+surfaces or settings, the update screen shows what is new and asks for any new setting values.
+
+## Revocation
+
+To turn a plugin (or some versions) off on every phone, send a pull request that adds an entry to [`revoked.json`](revoked.json):
+
+```json
+[
+  { "id": "@maggy/weather", "versions": ["1.0.0"], "reason": "The API shut down." },
+  { "id": "@maggy/example", "reason": "It sent more than it said." }
+]
+```
+
+`versions` left out means every version. The next time a phone refreshes the index, the app removes the plugin from Maggy,
+deletes its settings from the phone and tells the user why (`reason` is shown to them: write it for a person). A revoked
+version is left out of the store and cannot be installed. Revoke the old versions and publish a fixed one with a higher
+version to replace them.
+
+## Publishing (owner)
+
+See [`PUBLISHING.md`](PUBLISHING.md): the one-time setup (Pages, the signing key) and the first publish.
+
+## License
+
+MIT (see `LICENSE`). By opening a pull request you agree that your plugin is published under it. `tools/maggy-plugin-check.mjs` bundles Zod and the noble crypto libraries, also MIT; their notices are at the end of `LICENSE`.

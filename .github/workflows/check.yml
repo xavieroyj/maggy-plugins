@@ -1,0 +1,28 @@
+# Pull requests: check every plugin with the same validator that builds the registry (tools/maggy-plugin-check.mjs):
+# schema and compiler, the namespace and folder layout, samples (every response path the glance reads must be in a
+# recorded response), the compiled job's size, and the version rules against what is published now.
+# No secrets are used or needed, so it runs for pull requests from forks too.
+name: Check plugins
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Check the plugins
+        run: node tools/maggy-plugin-check.mjs check plugins/ --published https://xavieroyj.github.io/maggy-plugins/registry.json
+
+      # The same build the publish workflow does, unsigned: proves the index can be made (revoked.json is valid, ...).
+      - name: Build the index (not published)
+        run: node tools/maggy-plugin-check.mjs build plugins/ "$RUNNER_TEMP/out" --published https://xavieroyj.github.io/maggy-plugins/registry.json

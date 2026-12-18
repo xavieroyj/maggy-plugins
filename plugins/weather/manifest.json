@@ -1,0 +1,51 @@
+{
+  "$schema": "../../manifest.schema.json",
+  "schema": 1,
+  "id": "@maggy/weather",
+  "name": "Weather",
+  "version": "1.0.0",
+  "description": "Today's weather where you live, on a page of its own",
+  "author": "Maggy",
+  "icon": "cloud-sun",
+  "minEngine": 1,
+  "settings": [
+    { "key": "place", "type": "place", "label": "Where", "required": true },
+    {
+      "key": "unit",
+      "type": "choice",
+      "label": "Unit",
+      "options": { "celsius": "°C", "fahrenheit": "°F" },
+      "default": "celsius"
+    }
+  ],
+  "permissions": { "surfaces": ["glance"], "hosts": ["api.open-meteo.com"] },
+  "source": {
+    "type": "poll",
+    "url": "https://api.open-meteo.com/v1/forecast?latitude={{settings.place.lat}}&longitude={{settings.place.lon}}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit={{settings.unit}}&timezone=auto",
+    "refresh": { "every": "30m", "onView": true, "onBattery": "slower" }
+  },
+  "glance": {
+    "title": "{{settings.place.name}}",
+    "icon": "{{$.current.weather_code | map(wmo_icons)}}",
+    "big": "{{$.current.temperature_2m | round(0)}}°",
+    "rows": [
+      { "label": "High", "value": "{{$.daily.temperature_2m_max[0] | round(0)}}°" },
+      { "label": "Low", "value": "{{$.daily.temperature_2m_min[0] | round(0)}}°" }
+    ],
+    "staleAfter": "2h",
+    "expireAfter": "6h"
+  },
+  "tables": {
+    "wmo_icons": {
+      "0": "sun", "1": "sun", "2": "cloud-sun", "3": "cloud",
+      "45": "cloud-fog", "48": "cloud-fog",
+      "51": "cloud-drizzle", "53": "cloud-drizzle", "55": "cloud-drizzle", "56": "cloud-drizzle", "57": "cloud-drizzle",
+      "61": "cloud-rain", "63": "cloud-rain", "65": "cloud-rain", "66": "cloud-rain", "67": "cloud-rain",
+      "71": "cloud-snow", "73": "cloud-snow", "75": "cloud-snow", "77": "cloud-snow",
+      "80": "cloud-rain", "81": "cloud-rain", "82": "cloud-rain",
+      "85": "cloud-snow", "86": "cloud-snow",
+      "95": "cloud-lightning", "96": "cloud-lightning", "99": "cloud-lightning",
+      "*": "cloud"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "../../manifest.schema.json",
+  "schema": 1,
+  "id": "@maggy/hacker-news",
+  "name": "Hacker News",
+  "version": "1.0.0",
+  "description": "The front page's headlines, one at a time",
+  "author": "Maggy",
+  "icon": "newspaper",
+  "minEngine": 1,
+  "permissions": { "surfaces": ["glance"], "hosts": ["hn.algolia.com"] },
+  "source": {
+    "type": "poll",
+    "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10&attributesToRetrieve=title,points,num_comments",
+    "refresh": { "every": "15m", "onView": true, "onBattery": "skip" }
+  },
+  "glance": {
+    "title": "Hacker News",
+    "icon": "newspaper",
+    "rotate": {
+      "every": "30s",
+      "each": "$.hits[:10]",
+      "title": "{{title}}",
+      "detail": "{{points}} points · {{num_comments}} comments"
+    },
+    "staleAfter": "1h",
+    "expireAfter": "4h"
+  }
+}
