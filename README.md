@@ -58,6 +58,21 @@ plugin, with a message that names the file and field:
 To try the whole publishing chain with a throwaway key, `build plugins/ out/` and `sign out/registry.json`
 (`MAGGY_REGISTRY_KEY` holds the PEM) are what CI runs; `verify out/registry.json` checks the result.
 
+## Official OpenCode plugin import
+
+CI imports `@maggy/opencode-plugin` from the public
+[`xavieroyj/maggy-opencode-plugin`](https://github.com/xavieroyj/maggy-opencode-plugin) repository. It fetches only
+`plugins/opencode-plugin/manifest.json` and JSON files in that plugin's `samples/` directory, and treats them strictly as
+data; no source checkout, source code execution, or source-repository credentials are used. Both workflows first copy
+the checked-in plugins into a runner-temp staging directory and import there, so no generated copy is committed.
+
+The source is pinned in [`tools/maggy-opencode-plugin.ref`](tools/maggy-opencode-plugin.ref) to the approved release's
+full, immutable 40-character commit SHA. To update the source later, change that same file to the new approved commit SHA.
+Pull-request checks and registry publishing both read that pin through `tools/import-opencode-plugin.mjs`.
+
+For local testing, pass the canonical plugin directory explicitly:
+`node tools/import-opencode-plugin.mjs /tmp/plugins --source /path/to/maggy-opencode-plugin/plugins/opencode-plugin`.
+
 ## Rules for official plugins
 
 Every plugin here follows these rules (good practice for your own registry too):
