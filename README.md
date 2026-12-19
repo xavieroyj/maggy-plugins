@@ -101,6 +101,38 @@ deletes its settings from the phone and tells the user why (`reason` is shown to
 version is left out of the store and cannot be installed. Revoke the old versions and publish a fixed one with a higher
 version to replace them.
 
+## Host your own registry
+
+Anyone can run a registry of their own; people add it in the Maggy app (*Plugins*, *Plugin store*, *Add a registry*). You host it, on your own GitHub, with your own
+key: nothing is hosted or reviewed by Maggy, and the app says so (your plugins show as *Unverified*, never *Official*).
+
+1. **Copy this layout** into your own repository: `plugins/<name>/manifest.json` with `samples/`, `registry.config.json`, `revoked.json` (`[]`),
+   `tools/maggy-plugin-check.mjs` and `.github/workflows/publish.yml`. Remove the official plugins.
+2. **Make a key**: `node tools/maggy-plugin-check.mjs keygen ~/.maggy/my-registry-key.pem` (give a file name: the default would be the official one's). It writes the
+   private key (mode 600; it never overwrites) and prints the public key and its **fingerprint**. Keep the private key safe and backed up offline: if it is lost you
+   can only start a new registry key, and everyone who added you is asked to trust it (below).
+3. **Set your namespace** in `registry.config.json`: `{ "namespace": "@yourname", "name": "Your plugins", "publicKey": "ed25519:…" }`. The namespace is yours alone, lower case,
+   letters, digits and `-`; **`@maggy` is reserved** and the app refuses a registry that claims it. Every plugin's `id` is `@yourname/<name>` and its folder is `plugins/<name>/`.
+4. **Check, build, sign, verify**:
+   ```
+   node tools/maggy-plugin-check.mjs check plugins/
+   node tools/maggy-plugin-check.mjs build plugins/ out/
+   MAGGY_REGISTRY_KEY="$(cat ~/.maggy/my-registry-key.pem)" node tools/maggy-plugin-check.mjs sign out/registry.json
+   node tools/maggy-plugin-check.mjs verify out/registry.json
+   ```
+   `out/` is what a registry serves: `registry.json`, `registry.json.sig` and one `<name>.json` per plugin.
+5. **Publish with GitHub Pages**: Settings > Pages > Source: *GitHub Actions*; add your private key (the whole PEM) as the repository secret `MAGGY_REGISTRY_KEY`; in
+   `publish.yml` change the `--published https://…/registry.json` address to your own site's (it is how the version rules know what is live). Pushing to `main` builds,
+   signs and deploys; running it by hand is a dry run.
+6. **Share it**: your site is `https://yourname.github.io/yourrepo/`, so people can type the short form `yourname/yourrepo`, the full address, or open your **add link**
+   `maggy://registry-add?url=https%3A%2F%2Fyourname.github.io%2Fyourrepo%2F` (put it on a web page or in your README; the app opens its Add screen with the address filled
+   in and adds nothing until the person confirms). A repository named `yourname.github.io` is served at the root: use the full address, not the short form.
+   **Publish your key's fingerprint** somewhere other than the registry (your README, your profile): the app shows it when someone adds you.
+
+Things that follow from this: your registry can only list and revoke plugins of its own namespace; the key is pinned in each phone when it adds you, and if you ever sign with
+a different key, the app **turns your registry off** on that phone until the person trusts the new key (so tell people before you rotate it, with the new fingerprint);
+plugins people installed from you stay on their Maggy if they remove your registry.
+
 ## Publishing (owner)
 
 See [`PUBLISHING.md`](PUBLISHING.md): the one-time setup (Pages, the signing key) and the first publish.

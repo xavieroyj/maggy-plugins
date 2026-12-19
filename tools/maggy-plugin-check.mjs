@@ -22231,6 +22231,9 @@ var registrySchema = external_exports.strictObject({
     if (p.manifest !== p.id.slice(r.namespace.length + 1) + ".json")
       ctx.addIssue({ code: "custom", path: ["plugins", i, "manifest"], message: `must be "${p.id.slice(r.namespace.length + 1)}.json"` });
   });
+  r.revoked.forEach((v, i) => {
+    if (!v.id.startsWith(r.namespace + "/")) ctx.addIssue({ code: "custom", path: ["revoked", i, "id"], message: `must be in the namespace ${r.namespace}` });
+  });
 });
 var where2 = (path) => path.map((p, i) => typeof p === "number" ? `[${p}]` : `${i ? "." : ""}${String(p)}`).join("");
 function parseRegistry(json2) {
@@ -22481,6 +22484,14 @@ function checkPlugins(all, opts) {
 }
 var setOk = (s) => !s.errors.length && s.reports.every((r) => !r.errors.length);
 
+// src/plugins/registries.ts
+function keyFingerprint(publicKey) {
+  const raw = parsePublicKey(publicKey);
+  if (!raw) return "????-????-????-????";
+  const hex3 = Array.from(sha256(raw).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+  return hex3.match(/.{4}/g).join("-");
+}
+
 // src/plugins/registry-client.ts
 var MAX_INDEX_BYTES = 512 * 1024;
 var MAX_MANIFEST_BYTES = 64 * 1024;
@@ -22711,7 +22722,7 @@ ${report.reports.length} plugin(s) pass.`);
       const pem = file2 ? readFileSync2(file2, "utf8") : process.env.MAGGY_REGISTRY_KEY;
       if (!pem) throw new Error(`no key: set MAGGY_REGISTRY_KEY (the PEM) or MAGGY_REGISTRY_KEY_FILE, or give --key-file (${DEFAULT_KEY_PATH})`);
       const { publicKey, sigPath } = signFile(pos[0], pem);
-      console.log(`signed: ${sigPath} (key ${publicKey})`);
+      console.log(`signed: ${sigPath} (key ${publicKey}, fingerprint ${keyFingerprint(publicKey)})`);
       return 0;
     }
     case "verify": {
@@ -22721,14 +22732,18 @@ ${report.reports.length} plugin(s) pass.`);
       if (!r.ok) throw new Error(`not a valid index: ${r.errors[0]}`);
       const key = opt["public-key"] ?? r.registry.publicKey;
       const ok = verifyRegistry(bytes, readFileSync2(pos[0] + ".sig", "utf8"), key);
-      console.log(ok ? `signature ok (${key})` : "signature DOES NOT MATCH");
+      console.log(ok ? `signature ok (${key}, fingerprint ${keyFingerprint(key)})` : "signature DOES NOT MATCH");
       return ok ? 0 : 1;
     }
     case "keygen": {
       const key = keygen(pos[0]);
       console.log(`Wrote the private key to ${pos[0] ?? DEFAULT_KEY_PATH} (mode 600). Back it up offline; it never goes into a repository.`);
-      console.log('\nPublic key (REGISTRY_PUBLIC_KEY in app/src/maggy/registry.ts, and "publicKey" in registry.config.json):\n');
+      console.log(`
+Public key ("publicKey" in registry.config.json; the official registry's is also built into the app):
+`);
       console.log(key);
+      console.log(`
+Fingerprint (the app shows this when someone adds your registry; publish it somewhere other than the registry itself): ${keyFingerprint(key)}`);
       return 0;
     }
     default:
