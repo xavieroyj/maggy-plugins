@@ -9,8 +9,9 @@ https://xavieroyj.github.io/maggy-plugins/registry.json.sig    Ed25519 signature
 https://xavieroyj.github.io/maggy-plugins/<name>.json          one manifest per plugin
 ```
 
-Plugins arrive as pull requests here. CI checks them, the owner reviews and merges, and CI on `main` builds, signs and
-publishes the index. **Nothing is published by hand.**
+This registry holds **Maggy's own plugins only**; it takes no plugins from outside. To publish yours, host your own registry
+on your own GitHub: see [Host your own registry](#host-your-own-registry). CI checks every change here, and CI on `main`
+builds, signs and publishes the index. **Nothing is published by hand.**
 
 ## What a plugin is
 
@@ -57,9 +58,9 @@ plugin, with a message that names the file and field:
 To try the whole publishing chain with a throwaway key, `build plugins/ out/` and `sign out/registry.json`
 (`MAGGY_REGISTRY_KEY` holds the PEM) are what CI runs; `verify out/registry.json` checks the result.
 
-## Review rules
+## Rules for official plugins
 
-A person reads every pull request. A plugin is accepted when:
+Every plugin here follows these rules (good practice for your own registry too):
 
 - **Hosts are public HTTPS APIs** that anyone can call, with a publicly trusted certificate, and the plugin needs nothing
   else to run. Domain names only (no IP addresses, no `.local`, no ports); at most 4. No hosts that exist to track people,
@@ -87,7 +88,7 @@ surfaces or settings, the update screen shows what is new and asks for any new s
 
 ## Revocation
 
-To turn a plugin (or some versions) off on every phone, send a pull request that adds an entry to [`revoked.json`](revoked.json):
+To turn a plugin (or some versions) off on every phone, add an entry to [`revoked.json`](revoked.json):
 
 ```json
 [
@@ -139,4 +140,4 @@ See [`PUBLISHING.md`](PUBLISHING.md): the one-time setup (Pages, the signing key
 
 ## License
 
-MIT (see `LICENSE`). By opening a pull request you agree that your plugin is published under it. `tools/maggy-plugin-check.mjs` bundles Zod and the noble crypto libraries, also MIT; their notices are at the end of `LICENSE`.
+MIT (see `LICENSE`). `tools/maggy-plugin-check.mjs` bundles Zod and the noble crypto libraries, also MIT; their notices are at the end of `LICENSE`.
