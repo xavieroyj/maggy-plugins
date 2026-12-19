@@ -21,8 +21,15 @@ jobs:
           node-version: 22
 
       - name: Check the plugins
-        run: node tools/maggy-plugin-check.mjs check plugins/ --published https://xavieroyj.github.io/maggy-plugins/registry.json
+        run: |
+          set -eu
+          stage="$RUNNER_TEMP/registry-stage"
+          mkdir -p "$stage/plugins"
+          cp -R plugins/. "$stage/plugins/"
+          cp registry.config.json revoked.json manifest.schema.json "$stage/"
+          node tools/import-opencode-plugin.mjs "$stage/plugins"
+          node tools/maggy-plugin-check.mjs check "$stage/plugins/" --published https://xavieroyj.github.io/maggy-plugins/registry.json
 
       # The same build the publish workflow does, unsigned: proves the index can be made (revoked.json is valid, ...).
       - name: Build the index (not published)
-        run: node tools/maggy-plugin-check.mjs build plugins/ "$RUNNER_TEMP/out" --published https://xavieroyj.github.io/maggy-plugins/registry.json
+        run: node tools/maggy-plugin-check.mjs build "$RUNNER_TEMP/registry-stage/plugins/" "$RUNNER_TEMP/out" --published https://xavieroyj.github.io/maggy-plugins/registry.json

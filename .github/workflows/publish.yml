@@ -32,6 +32,15 @@ jobs:
         with:
           node-version: 22
 
+      - name: Stage and import the approved plugin data
+        run: |
+          set -eu
+          stage="$RUNNER_TEMP/registry-stage"
+          mkdir -p "$stage/plugins"
+          cp -R plugins/. "$stage/plugins/"
+          cp registry.config.json revoked.json manifest.schema.json "$stage/"
+          node tools/import-opencode-plugin.mjs "$stage/plugins"
+
       - name: Build, sign and verify
         env:
           MAGGY_REGISTRY_KEY: ${{ secrets.MAGGY_REGISTRY_KEY }}
@@ -40,7 +49,7 @@ jobs:
           if [ -z "$MAGGY_REGISTRY_KEY" ]; then echo "::error::the MAGGY_REGISTRY_KEY secret is not set"; exit 1; fi
           check=tools/maggy-plugin-check.mjs
           # The checks include the version rules against what is published now (a published version never changes).
-          node $check build plugins/ out/ --published https://xavieroyj.github.io/maggy-plugins/registry.json
+          node $check build "$RUNNER_TEMP/registry-stage/plugins/" out/ --published https://xavieroyj.github.io/maggy-plugins/registry.json
           # sign refuses a key that is not the registry.config.json one, so a wrong secret fails here, not on phones.
           node $check sign out/registry.json
           node $check verify out/registry.json
