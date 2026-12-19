@@ -48,6 +48,193 @@ var PLUGIN_ID_MAX = 48;
 var OFFICIAL_MANIFESTS = [
   {
     "schema": 1,
+    "id": "@maggy/claude-code-plugin",
+    "name": "Claude Code",
+    "version": "1.0.0",
+    "description": "Allow or deny Claude Code's permission requests on Maggy, and see when it is done or stuck. Needs the Maggy plugin for Claude Code on the computer that runs it (xavieroyj/maggy-claude-code-plugin).",
+    "author": "Maggy",
+    "icon": "code",
+    "minEngine": 2,
+    "permissions": {
+      "surfaces": [
+        "card",
+        "eyes"
+      ],
+      "ask": true
+    },
+    "source": {
+      "type": "push",
+      "routes": [
+        {
+          "when": {
+            "$.hook_event_name": "PermissionRequest",
+            "$.tool_name": "Bash"
+          },
+          "card": {
+            "icon": "terminal",
+            "title": "Allow {{$.tool_name}}?",
+            "body": "{{$.tool_input.command | truncate(400)}}",
+            "actions": [
+              {
+                "id": "allow",
+                "label": "Allow"
+              },
+              {
+                "id": "deny",
+                "label": "Deny"
+              }
+            ],
+            "timeout": 50,
+            "key": "{{$.session_id}}"
+          },
+          "answers": {
+            "allow": {
+              "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                  "behavior": "allow"
+                }
+              }
+            },
+            "deny": {
+              "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                  "behavior": "deny",
+                  "message": "Denied on Maggy"
+                }
+              }
+            }
+          }
+        },
+        {
+          "when": {
+            "$.hook_event_name": "PermissionRequest",
+            "$.tool_name": [
+              "Edit",
+              "Write",
+              "MultiEdit",
+              "NotebookEdit"
+            ]
+          },
+          "card": {
+            "icon": "code",
+            "title": "Allow {{$.tool_name}}?",
+            "body": "{{$.tool_input.file_path | default($.tool_input.notebook_path) | default('See the terminal') | truncate(400)}}",
+            "actions": [
+              {
+                "id": "allow",
+                "label": "Allow"
+              },
+              {
+                "id": "deny",
+                "label": "Deny"
+              }
+            ],
+            "timeout": 50,
+            "key": "{{$.session_id}}"
+          },
+          "answers": {
+            "allow": {
+              "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                  "behavior": "allow"
+                }
+              }
+            },
+            "deny": {
+              "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                  "behavior": "deny",
+                  "message": "Denied on Maggy"
+                }
+              }
+            }
+          }
+        },
+        {
+          "when": {
+            "$.hook_event_name": "PermissionRequest"
+          },
+          "card": {
+            "icon": "info",
+            "title": "Allow {{$.tool_name}}?",
+            "body": "{{$.tool_input.description | default($.tool_input.file_path) | default($.tool_input.url) | default($.tool_input.pattern) | default($.tool_input.command) | default('See the terminal') | truncate(400)}}",
+            "actions": [
+              {
+                "id": "allow",
+                "label": "Allow"
+              },
+              {
+                "id": "deny",
+                "label": "Deny"
+              }
+            ],
+            "timeout": 50,
+            "key": "{{$.session_id}}"
+          },
+          "answers": {
+            "allow": {
+              "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                  "behavior": "allow"
+                }
+              }
+            },
+            "deny": {
+              "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                  "behavior": "deny",
+                  "message": "Denied on Maggy"
+                }
+              }
+            }
+          }
+        },
+        {
+          "when": {
+            "$.hook_event_name": [
+              "PostToolUse",
+              "PostToolUseFailure",
+              "UserPromptSubmit"
+            ]
+          },
+          "dismiss": "{{$.session_id}}"
+        },
+        {
+          "when": {
+            "$.hook_event_name": "Stop"
+          },
+          "dismiss": "{{$.session_id}}",
+          "eyes": "happy"
+        },
+        {
+          "when": {
+            "$.hook_event_name": "StopFailure"
+          },
+          "dismiss": "{{$.session_id}}",
+          "eyes": "sad"
+        },
+        {
+          "when": {
+            "$.hook_event_name": "Notification",
+            "$.notification_type": "idle_prompt"
+          },
+          "card": {
+            "icon": "bell",
+            "title": "Claude is waiting for you",
+            "timeout": 30
+          }
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
     "id": "@maggy/hacker-news",
     "name": "Hacker News",
     "version": "1.0.0",
@@ -19955,6 +20142,9 @@ var isIconName = (s) => ICON_NAMES.includes(s);
 
 // src/plugins/limits.ts
 var ENGINE = 1;
+var PUSH_ENGINE = 2;
+var MAX_ENGINE = PUSH_ENGINE;
+var OLD_LIMITS = { rows: 4, cardBodyChars: 120 };
 var NEEDS_NEWER = "needs a newer Maggy";
 var JOB_LIMITS = {
   jobBytes: 4096,
@@ -19972,11 +20162,30 @@ var JOB_LIMITS = {
   tableKeyBytes: 32,
   tableValueChars: 60,
   litChars: 120,
-  rows: 4,
+  rows: 10,
+  // glance rows (4 before step 6d: a Maggy without INFO2 bit 1 shows 4; the list scrolls from the 5th)
   items: 10,
   rotateEveryMax: 3600,
-  staleMax: 2592e3
+  staleMax: 2592e3,
+  // push jobs (engine 2)
+  routes: 8,
+  when: 4,
+  whenAlternatives: 8,
+  // texts a `when` condition may list (INFO2 bit 2)
+  cardKeyBytes: 64,
+  // a card's key (INFO2 bit 2)
+  actions: 2,
+  actionLabelChars: 10,
+  actionIdBytes: 16,
+  answerBytes: 1024,
+  cardTimeoutMin: 5,
+  cardTimeoutMax: 120,
+  whenTextChars: 60,
+  postBytes: 8192,
+  cardBodyChars: 400
+  // a card's body (120 before step 6d); longer than the card has room for, it scrolls
 };
+var EYES_NAMES = ["happy", "love", "wink", "surprised", "curious", "grumpy", "sad", "dizzy", "sleep"];
 var BLOCKED_TLDS = ["local", "localhost", "localdomain", "internal", "lan", "home", "intranet", "corp", "private", "test", "invalid", "example", "arpa"];
 function hostProblem(host) {
   if (host.length < 4 || host.length > 95) return "a domain name of 4 to 95 characters";
@@ -20140,7 +20349,7 @@ var intArg = (name, raw, lo, hi) => {
   if (!/^\d+$/.test(t) || Number(t) < lo || Number(t) > hi) throw new TemplateError(`${name} takes a whole number from ${lo} to ${hi}`);
   return Number(t);
 };
-function parseFilter(src) {
+function parseFilter(src, opts) {
   const m = /^([A-Za-z_]\w*)\s*(?:\(([\s\S]*)\))?$/.exec(src.trim());
   if (!m) throw new TemplateError(`"${src.trim()}" is not a filter`);
   const [, name, raw] = m;
@@ -20156,7 +20365,8 @@ function parseFilter(src) {
       return { name, arg: intArg("round", raw, 0, 6) };
     case "truncate":
       if (!hasArgs) throw new TemplateError("truncate needs a length: truncate(20)");
-      return { name, arg: intArg("truncate", raw, 1, 255) };
+      return { name, arg: intArg("truncate", raw, 1, 400) };
+    // (a card's body is 400 characters since 6d)
     case "map": {
       if (!hasArgs) throw new TemplateError("map needs a table: map(table_name)");
       const t = textArg(raw);
@@ -20167,7 +20377,12 @@ function parseFilter(src) {
     case "join": {
       if (!hasArgs) throw new TemplateError(`${name} needs a value: ${name}('\u2026')`);
       const t = textArg(raw);
-      if (name === "default" && /^[$@]/.test(t)) throw new TemplateError("default takes a text or number, not a path (engine 1)");
+      if (name === "default" && /^[$@]/.test(t)) {
+        if (!opts.pathDefault) throw new TemplateError("default takes a text or number, not a path (only a push plugin can fall back to another path of the post)");
+        const problem = pathProblem(t);
+        if (problem) throw new TemplateError(problem);
+        return { name, arg: t, path: true };
+      }
       if (name === "join" && Array.from(t).length > 16) throw new TemplateError("join takes a separator of up to 16 characters");
       return { name, arg: t };
     }
@@ -20175,7 +20390,7 @@ function parseFilter(src) {
       throw new TemplateError(`unknown filter "${name}" (the filters are ${FILTERS.join(", ")})`);
   }
 }
-function parseExpr(src) {
+function parseExpr(src, opts = {}) {
   const [head, ...rest] = splitPipes(src);
   const h2 = head.trim();
   let source;
@@ -20188,7 +20403,7 @@ function parseExpr(src) {
     if (problem) throw new TemplateError(problem);
     source = { kind: "path", path: h2 };
   }
-  return { source, filters: rest.map(parseFilter) };
+  return { source, filters: rest.map((f) => parseFilter(f, opts)) };
 }
 
 // src/plugins/compile.ts
@@ -20275,7 +20490,7 @@ function fillRequestText(ctx, tpl, kind) {
       out += part.text;
       continue;
     }
-    const e = parseExpr(part.expr);
+    const e = parseExpr(part.expr, ctx.parse);
     if (e.source.kind !== "setting") return fail(`"{{ ${part.expr} }}": response paths only work in the glance; the request can use settings`);
     if (e.filters.length) return fail(`"{{ ${part.expr} }}": filters only work in the glance`);
     if (kind === "url" && !/^https:\/\/[^/?#]*[/?#]/i.test(out)) return fail("a setting can not be part of the host name or the scheme");
@@ -20296,8 +20511,8 @@ function filterStep(ctx, f) {
     case "map":
       return ["map", tableIndex(ctx, f.arg)];
     case "default":
-      return ["default", f.arg];
-    // always text: Maggy writes a number out the same way
+      return f.path ? ["defpath", f.arg] : ["default", f.arg];
+    // text: Maggy writes a number out the same way
     case "upper":
     case "lower":
     case "time":
@@ -20319,7 +20534,7 @@ function compileField(ctx, tpl, allowTime) {
       steps.push(["lit", part.text]);
       continue;
     }
-    const e = parseExpr(part.expr);
+    const e = parseExpr(part.expr, ctx.parse);
     if (e.source.kind === "setting") {
       const s = settingText(ctx, e.source.key, e.source.prop);
       if (s.secret) return fail(`${ctx.defs.get(e.source.key)?.label ?? e.source.key} is a secret: it may only go in the request's URL or headers, never on Maggy's screen`);
@@ -20356,7 +20571,7 @@ function checkIconField(ctx, tpl) {
     if (!isIconName(p.text)) fail(`"${p.text}" is not one of Maggy's icons`);
     return;
   }
-  const e = parseExpr(p.expr);
+  const e = parseExpr(p.expr, ctx.parse);
   const map2 = e.filters.find((f) => f.name === "map");
   if (map2 && ctx.m.tables?.[map2.arg]) {
     for (const [k, v] of Object.entries(ctx.m.tables[map2.arg]))
@@ -20366,35 +20581,35 @@ function checkIconField(ctx, tpl) {
     if (!isIconName(t)) fail(`"${t}" is not one of Maggy's icons`);
   }
 }
-function compileGlance(ctx, g, errors) {
+function compileGlance(ctx, g, errors, pfx = "glance") {
   const out = {};
-  const title = guard(errors, "glance.title", () => compileField(ctx, g.title ?? ctx.m.name, false));
+  const title = guard(errors, `${pfx}.title`, () => compileField(ctx, g.title ?? ctx.m.name, false));
   if (title) out.title = title;
   if (g.icon !== void 0) {
-    const f = guard(errors, "glance.icon", () => {
+    const f = guard(errors, `${pfx}.icon`, () => {
       checkIconField(ctx, g.icon);
       return compileField(ctx, g.icon, false);
     });
     if (f) out.icon = f;
   }
   if (g.big !== void 0) {
-    const f = guard(errors, "glance.big", () => compileField(ctx, g.big, false));
+    const f = guard(errors, `${pfx}.big`, () => compileField(ctx, g.big, false));
     if (f) out.big = f;
   }
   if (g.rows !== void 0) {
     const rows = g.rows;
     if (Array.isArray(rows)) {
-      if (rows.length < 1 || rows.length > JOB_LIMITS.rows) errors.push(`glance.rows: 1 to ${JOB_LIMITS.rows} rows (or one "each")`);
+      if (rows.length < 1 || rows.length > JOB_LIMITS.rows) errors.push(`${pfx}.rows: 1 to ${JOB_LIMITS.rows} rows (or one "each")`);
       const list = rows.slice(0, JOB_LIMITS.rows).map((r, i) => {
-        const label = guard(errors, `glance.rows[${i}].label`, () => compileField(ctx, r?.label, false));
-        const value = guard(errors, `glance.rows[${i}].value`, () => compileField(ctx, r?.value, true));
+        const label = guard(errors, `${pfx}.rows[${i}].label`, () => compileField(ctx, r?.label, false));
+        const value = guard(errors, `${pfx}.rows[${i}].value`, () => compileField(ctx, r?.value, true));
         return label && value ? { label, value } : null;
       });
       if (list.every(Boolean) && list.length) out.rows = list;
     } else {
-      const each = guard(errors, "glance.rows.each", () => eachPath(rows.each));
-      const label = guard(errors, "glance.rows.label", () => compileField(ctx, rows.label, false));
-      const value = guard(errors, "glance.rows.value", () => compileField(ctx, rows.value, true));
+      const each = guard(errors, `${pfx}.rows.each`, () => eachPath(rows.each));
+      const label = guard(errors, `${pfx}.rows.label`, () => compileField(ctx, rows.label, false));
+      const value = guard(errors, `${pfx}.rows.value`, () => compileField(ctx, rows.value, true));
       if (each && label && value) out.rows = { each, label, value };
     }
   }
@@ -20402,17 +20617,17 @@ function compileGlance(ctx, g, errors) {
     const r = g.rotate;
     const every = r.every === void 0 ? 30 : typeof r.every === "number" ? r.every : parseDuration(r.every);
     if (every === null || !Number.isInteger(every) || every < 1 || every > JOB_LIMITS.rotateEveryMax)
-      errors.push(`glance.rotate.every: 1 second to 1 hour, as "30s" or a number of seconds`);
+      errors.push(`${pfx}.rotate.every: 1 second to 1 hour, as "30s" or a number of seconds`);
     const rot = { every };
     let good = true;
     if (r.items !== void 0) {
       if (!Array.isArray(r.items) || r.items.length < 1 || r.items.length > JOB_LIMITS.items) {
-        errors.push(`glance.rotate.items: 1 to ${JOB_LIMITS.items} items`);
+        errors.push(`${pfx}.rotate.items: 1 to ${JOB_LIMITS.items} items`);
         good = false;
       } else {
         const items = r.items.map((it, i) => {
-          const title2 = guard(errors, `glance.rotate.items[${i}].title`, () => compileField(ctx, it?.title, false));
-          const detail = it?.detail === void 0 ? null : guard(errors, `glance.rotate.items[${i}].detail`, () => compileField(ctx, it.detail, false));
+          const title2 = guard(errors, `${pfx}.rotate.items[${i}].title`, () => compileField(ctx, it?.title, false));
+          const detail = it?.detail === void 0 ? null : guard(errors, `${pfx}.rotate.items[${i}].detail`, () => compileField(ctx, it.detail, false));
           if (!title2 || detail === void 0) return null;
           return detail ? { title: title2, detail } : { title: title2 };
         });
@@ -20420,9 +20635,9 @@ function compileGlance(ctx, g, errors) {
         else good = false;
       }
     } else {
-      const each = guard(errors, "glance.rotate.each", () => eachPath(r.each));
-      const title2 = guard(errors, "glance.rotate.title", () => compileField(ctx, r.title, false));
-      const detail = r.detail === void 0 ? null : guard(errors, "glance.rotate.detail", () => compileField(ctx, r.detail, false));
+      const each = guard(errors, `${pfx}.rotate.each`, () => eachPath(r.each));
+      const title2 = guard(errors, `${pfx}.rotate.title`, () => compileField(ctx, r.title, false));
+      const detail = r.detail === void 0 ? null : guard(errors, `${pfx}.rotate.detail`, () => compileField(ctx, r.detail, false));
       if (each && title2 && detail !== void 0) Object.assign(rot, { each, title: title2, ...detail ? { detail } : {} });
       else good = false;
     }
@@ -20431,7 +20646,7 @@ function compileGlance(ctx, g, errors) {
   for (const k of ["staleAfter", "expireAfter"]) {
     if (g[k] === void 0) continue;
     const s = parseDuration(g[k]);
-    if (s === null || s > JOB_LIMITS.staleMax) errors.push(`glance.${k}: a duration such as "2h", 30 days at most (or 0 for never)`);
+    if (s === null || s > JOB_LIMITS.staleMax) errors.push(`${pfx}.${k}: a duration such as "2h", 30 days at most (or 0 for never)`);
     else out[k] = s;
   }
   return out;
@@ -20442,14 +20657,68 @@ function eachPath(v) {
   if (typeof r === "string") return fail(r);
   return v;
 }
-function compileJob(m, given) {
+function compileJob(m, given, opts = {}) {
   const errors = [];
   try {
-    return compile2(m, given, errors);
+    const r = compile2(m, given, errors);
+    if (!r.ok) return r;
+    const old = opts.scroll === false ? forOlderFirmware(r) : r;
+    return old.ok && opts.dismiss === false ? withoutDismiss(old) : old;
   } catch (e) {
     if (e instanceof Problem || e instanceof TemplateError) return { ok: false, errors: [...errors, e.message] };
     throw e;
   }
+}
+function forOlderFirmware(r) {
+  const job = JSON.parse(r.job);
+  const glance2 = (g) => {
+    if (!g?.rows) return;
+    if (Array.isArray(g.rows)) g.rows = g.rows.slice(0, OLD_LIMITS.rows);
+    else if (typeof g.rows.each === "string") {
+      const m = /^(.*)\[:(\d+)\]$/.exec(g.rows.each);
+      if (m && Number(m[2]) > OLD_LIMITS.rows) g.rows.each = `${m[1]}[:${OLD_LIMITS.rows}]`;
+    }
+  };
+  const body = (steps) => {
+    if (Array.isArray(steps)) {
+      for (const st of steps) if (Array.isArray(st) && st[0] === "truncate" && typeof st[1] === "number") st[1] = Math.min(st[1], OLD_LIMITS.cardBodyChars);
+    }
+  };
+  glance2(job.glance);
+  for (const route2 of job.push?.routes ?? []) {
+    glance2(route2.glance);
+    body(route2.card?.body);
+  }
+  const text = JSON.stringify(job);
+  return { ok: true, job: text, object: job };
+}
+function withoutDismiss(r) {
+  const job = JSON.parse(r.job);
+  if (job.push?.routes) {
+    const out = [];
+    for (const route2 of job.push.routes) {
+      delete route2.dismiss;
+      if (route2.card) delete route2.card.key;
+      if (!route2.card && !route2.eyes && !route2.glance) continue;
+      let variants = [route2];
+      route2.when?.forEach(([path, lit], k) => {
+        if (!Array.isArray(lit)) return;
+        variants = variants.flatMap(
+          (v) => lit.map((text2) => {
+            const copy = JSON.parse(JSON.stringify(v));
+            copy.when[k] = [path, text2];
+            return copy;
+          })
+        );
+      });
+      out.push(...variants);
+    }
+    if (out.length > JOB_LIMITS.routes) return { ok: false, errors: [`${NEEDS_NEWER}: without card keys and dismissing this plugin would need ${out.length} routes; a job has at most ${JOB_LIMITS.routes}`] };
+    job.push.routes = out;
+  }
+  const text = JSON.stringify(job);
+  if (utf8Encode(text).length > JOB_LIMITS.jobBytes) return { ok: false, errors: [`${NEEDS_NEWER}: the job would be ${utf8Encode(text).length} bytes; at most ${JOB_LIMITS.jobBytes}`] };
+  return { ok: true, job: text, object: job };
 }
 function compile2(m, given, errors) {
   const defs = /* @__PURE__ */ new Map();
@@ -20461,8 +20730,37 @@ function compile2(m, given, errors) {
     else errors.push(c.error);
   }
   if (errors.length) return { ok: false, errors };
-  const ctx = { m, defs, values, tableOrder: [], steps: 0 };
-  if (m.minEngine > ENGINE) errors.push(`${m.name} needs a newer Maggy`);
+  const ctx = { m, parse: { pathDefault: m.source.type === "push" }, defs, values, tableOrder: [], steps: 0 };
+  if (m.minEngine > MAX_ENGINE) errors.push(`${m.name} needs a newer Maggy`);
+  return m.source.type === "push" ? compilePush(ctx, m, errors) : compilePoll(ctx, m, errors);
+}
+function buildTables(ctx, errors) {
+  const tables = [];
+  let entries = 0;
+  for (const name of ctx.tableOrder) {
+    guard(errors, `tables.${name}`, () => {
+      const t = {};
+      for (const [k, v] of Object.entries(ctx.m.tables?.[name] ?? {})) {
+        if (typeof v !== "string" || Array.from(v).length > JOB_LIMITS.tableValueChars || utf8Encode(k).length > JOB_LIMITS.tableKeyBytes)
+          fail(`texts of up to ${JOB_LIMITS.tableValueChars} characters under keys of up to ${JOB_LIMITS.tableKeyBytes}`);
+        if (k !== "*") entries++;
+        t[k] = v;
+      }
+      tables.push(t);
+    });
+  }
+  if (tables.length > JOB_LIMITS.tables) errors.push(`the fields use ${tables.length} tables; a job has at most ${JOB_LIMITS.tables}`);
+  if (entries > JOB_LIMITS.tableEntries) errors.push(`the tables have ${entries} entries; a job has at most ${JOB_LIMITS.tableEntries}`);
+  return tables;
+}
+function sized(object2) {
+  const job = JSON.stringify(object2);
+  const bytes = utf8Encode(job).length;
+  if (bytes > JOB_LIMITS.jobBytes)
+    return { ok: false, errors: [`The compiled job is ${bytes} bytes; Maggy takes at most ${JOB_LIMITS.jobBytes}. The plugin needs shorter texts or smaller tables.`] };
+  return { ok: true, job, object: object2 };
+}
+function compilePoll(ctx, m, errors) {
   const hosts = m.permissions.hosts.map((h2) => h2.toLowerCase());
   const url2 = guard(errors, "source.url", () => {
     const u = fillRequestText(ctx, m.source.url, "url");
@@ -20495,22 +20793,7 @@ function compile2(m, given, errors) {
       errors.push('source.refresh.between: "HH:MM-HH:MM", two different times');
   }
   const glance2 = compileGlance(ctx, m.glance, errors);
-  const tables = [];
-  let entries = 0;
-  for (const name of ctx.tableOrder) {
-    guard(errors, `tables.${name}`, () => {
-      const t = {};
-      for (const [k, v] of Object.entries(m.tables?.[name] ?? {})) {
-        if (typeof v !== "string" || Array.from(v).length > JOB_LIMITS.tableValueChars || utf8Encode(k).length > JOB_LIMITS.tableKeyBytes)
-          fail(`texts of up to ${JOB_LIMITS.tableValueChars} characters under keys of up to ${JOB_LIMITS.tableKeyBytes}`);
-        if (k !== "*") entries++;
-        t[k] = v;
-      }
-      tables.push(t);
-    });
-  }
-  if (tables.length > JOB_LIMITS.tables) errors.push(`the glance uses ${tables.length} tables; a job has at most ${JOB_LIMITS.tables}`);
-  if (entries > JOB_LIMITS.tableEntries) errors.push(`the tables have ${entries} entries; a job has at most ${JOB_LIMITS.tableEntries}`);
+  const tables = buildTables(ctx, errors);
   if (ctx.steps > JOB_LIMITS.steps) errors.push(`${ctx.steps} steps in all; a job has at most ${JOB_LIMITS.steps}`);
   if (hosts.length < 1 || hosts.length > JOB_LIMITS.hosts) errors.push(`permissions.hosts: 1 to ${JOB_LIMITS.hosts} domain names`);
   if (errors.length || url2 === void 0 || every === null) return { ok: false, errors };
@@ -20521,11 +20804,103 @@ function compile2(m, given, errors) {
   if (r.onBattery !== void 0) poll.onBattery = r.onBattery;
   const object2 = { id: m.id, version: m.version, engine: ENGINE, hosts, poll, glance: glance2 };
   if (tables.length) object2.tables = tables;
-  const job = JSON.stringify(object2);
-  const bytes = utf8Encode(job).length;
-  if (bytes > JOB_LIMITS.jobBytes)
-    return { ok: false, errors: [`The compiled job is ${bytes} bytes; Maggy takes at most ${JOB_LIMITS.jobBytes}. The plugin needs shorter texts or smaller tables.`] };
-  return { ok: true, job, object: object2 };
+  return sized(object2);
+}
+function compileWhen(when, pfx, errors) {
+  const out = [];
+  for (const [path, lit] of Object.entries(when)) {
+    guard(errors, `${pfx}.when`, () => {
+      const why = pathProblem(path);
+      if (why) fail(why);
+      if (typeof lit === "string" && Array.from(lit).length > JOB_LIMITS.whenTextChars) fail(`"${path}": a text of up to ${JOB_LIMITS.whenTextChars} characters`);
+      if (Array.isArray(lit) && lit.some((t) => Array.from(t).length > JOB_LIMITS.whenTextChars)) fail(`"${path}": texts of up to ${JOB_LIMITS.whenTextChars} characters`);
+      if (typeof lit === "number" && !Number.isFinite(lit)) fail(`"${path}": a number`);
+      out.push([path, lit]);
+    });
+  }
+  return out;
+}
+function compilePush(ctx, m, errors) {
+  const surfaces = m.permissions.surfaces;
+  const routes = [];
+  m.source.routes.forEach((r, i) => {
+    const pfx = `source.routes[${i}]`;
+    const out = {};
+    if (r.when && Object.keys(r.when).length) {
+      const w = compileWhen(r.when, pfx, errors);
+      if (w.length) out.when = w;
+    }
+    const need = (surface, what) => {
+      if (!surfaces.includes(surface)) errors.push(`${pfx}.${what}: permissions.surfaces does not list "${surface}"`);
+    };
+    if (r.card) {
+      need("card", "card");
+      const c = r.card;
+      const card = { title: [] };
+      const title = guard(errors, `${pfx}.card.title`, () => compileField(ctx, c.title, false));
+      if (title) card.title = title;
+      if (c.body !== void 0) {
+        const f = guard(errors, `${pfx}.card.body`, () => compileField(ctx, c.body, false));
+        if (f) card.body = f;
+      }
+      if (c.icon !== void 0) {
+        const f = guard(errors, `${pfx}.card.icon`, () => {
+          checkIconField(ctx, c.icon);
+          return compileField(ctx, c.icon, false);
+        });
+        if (f) card.icon = f;
+      }
+      if (c.key !== void 0) {
+        const f = guard(errors, `${pfx}.card.key`, () => compileField(ctx, c.key, false));
+        if (f) card.key = f;
+      }
+      if (c.timeout !== void 0) card.timeout = c.timeout;
+      if (c.actions) {
+        if (!m.permissions.ask) errors.push(`${pfx}.card.actions: a card can only have actions if permissions.ask is true`);
+        const seen = /* @__PURE__ */ new Set();
+        for (const a of c.actions) {
+          if (seen.has(a.id)) errors.push(`${pfx}.card.actions: the id "${a.id}" is used twice`);
+          seen.add(a.id);
+        }
+        card.actions = c.actions.map((a) => ({ id: a.id, label: a.label }));
+      }
+      out.card = card;
+    }
+    if (r.answers) {
+      const ids = new Set((r.card?.actions ?? []).map((a) => a.id));
+      if (!ids.size) errors.push(`${pfx}.answers: only a card with actions has answers`);
+      const answers = {};
+      for (const [id, body] of Object.entries(r.answers)) {
+        if (ids.size && !ids.has(id)) errors.push(`${pfx}.answers: "${id}" is not an id of the card's actions`);
+        const text = JSON.stringify(body);
+        if (utf8Encode(text).length > JOB_LIMITS.answerBytes) errors.push(`${pfx}.answers.${id}: ${utf8Encode(text).length} bytes; an answer is at most ${JOB_LIMITS.answerBytes}`);
+        answers[id] = text;
+      }
+      out.answers = answers;
+    }
+    if (r.eyes) {
+      need("eyes", "eyes");
+      out.eyes = r.eyes;
+    }
+    if (r.glance) {
+      need("glance", "glance");
+      out.glance = compileGlance(ctx, r.glance, errors, `${pfx}.glance`);
+    }
+    if (r.dismiss !== void 0) {
+      need("card", "dismiss");
+      const f = guard(errors, `${pfx}.dismiss`, () => compileField(ctx, r.dismiss, false));
+      if (f) out.dismiss = f;
+    }
+    if (!r.card && !r.eyes && !r.glance && r.dismiss === void 0) errors.push(`${pfx}: a route shows a card, eyes or a glance page, or dismisses cards`);
+    routes.push(out);
+  });
+  const tables = buildTables(ctx, errors);
+  if (ctx.steps > JOB_LIMITS.steps) errors.push(`${ctx.steps} steps in all; a job has at most ${JOB_LIMITS.steps}`);
+  if (errors.length) return { ok: false, errors };
+  const object2 = { id: m.id, version: m.version, engine: PUSH_ENGINE, name: m.name, surfaces: [...surfaces], push: { routes } };
+  if (m.permissions.ask) object2.ask = true;
+  if (tables.length) object2.tables = tables;
+  return sized(object2);
 }
 
 // src/plugins/manifest.ts
@@ -20571,7 +20946,7 @@ var glance = external_exports.strictObject({
   icon: template(200).optional(),
   big: template(200).optional(),
   rows: external_exports.union([
-    external_exports.array(row).min(1).max(4),
+    external_exports.array(row).min(1).max(JOB_LIMITS.rows),
     external_exports.strictObject({ each: template(150), label: template(200), value: template(200) })
   ]).optional(),
   rotate: external_exports.strictObject({
@@ -20595,7 +20970,38 @@ var pollSource = external_exports.strictObject({
     onBattery: external_exports.enum(ON_BATTERY).optional()
   })
 });
-var pushSource = external_exports.looseObject({ type: external_exports.literal("push") });
+var routeCard = external_exports.strictObject({
+  title: template(200),
+  body: template(200).optional(),
+  icon: template(200).optional(),
+  timeout: external_exports.int().min(JOB_LIMITS.cardTimeoutMin).max(JOB_LIMITS.cardTimeoutMax).optional(),
+  // seconds; 20 if left out
+  key: template(200).optional(),
+  // what a later route's `dismiss` finds this card by (a session id, say); cut to 64 bytes. Maggy with INFO2 bit 2; left out for one without
+  actions: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^[A-Za-z0-9_-]{1,16}$/, "must be 1 to 16 letters, digits, - or _"),
+      label: external_exports.string().min(1).max(JOB_LIMITS.actionLabelChars)
+    })
+  ).min(1).max(JOB_LIMITS.actions).optional()
+  // only with permissions.ask; answered over HTTPS only
+});
+var routeWhen = external_exports.record(external_exports.string().min(1).max(120), external_exports.union([external_exports.string().max(200), external_exports.number(), external_exports.boolean(), external_exports.array(external_exports.string().max(200)).min(2).max(JOB_LIMITS.whenAlternatives)])).refine((w) => Object.keys(w).length <= JOB_LIMITS.when, `at most ${JOB_LIMITS.when} conditions`);
+var route = external_exports.strictObject({
+  when: routeWhen.optional(),
+  card: routeCard.optional(),
+  // for the card's actions: action id -> the JSON object answered when it is tapped (written as text in the job)
+  answers: external_exports.record(external_exports.string().min(1).max(16), external_exports.record(external_exports.string(), external_exports.unknown())).optional(),
+  eyes: external_exports.enum(EYES_NAMES).optional(),
+  glance: glance.optional(),
+  // Takes this plugin's cards (waiting or on screen, with actions or not) whose `key` is this text away; a held request of such a card is answered
+  // `dismissed` (an empty 200). Evaluated before the route's own card. Maggy with INFO2 bit 2; left out for one without.
+  dismiss: template(200).optional()
+});
+var pushSource = external_exports.strictObject({
+  type: external_exports.literal("push"),
+  routes: external_exports.array(route).min(1).max(JOB_LIMITS.routes)
+});
 var manifestSchema = external_exports.strictObject({
   $schema: external_exports.string().optional(),
   schema: external_exports.literal(1, { error: `must be 1 (a newer schema ${NEEDS_NEWER})` }),
@@ -20610,10 +21016,12 @@ var manifestSchema = external_exports.strictObject({
   permissions: external_exports.strictObject({
     surfaces: external_exports.array(external_exports.enum(SURFACES)).min(1).max(3),
     ask: external_exports.boolean().optional(),
-    hosts: external_exports.array(external_exports.string().min(4).max(95)).min(1).max(4)
+    hosts: external_exports.array(external_exports.string().min(4).max(95)).max(4).default([])
+    // a poll plugin needs 1 to 4; a push plugin none
   }),
   source: external_exports.discriminatedUnion("type", [pollSource, pushSource], { error: 'type must be "poll" or "push"' }),
-  glance,
+  glance: glance.optional(),
+  // a poll plugin's page; a push plugin's are in its routes
   tables: external_exports.record(external_exports.string().regex(/^[A-Za-z_]\w*$/, "must be letters, digits and _"), external_exports.record(external_exports.string().min(1).max(32), external_exports.string().max(60))).optional()
 });
 var where = (path) => path.map((p, i) => typeof p === "number" ? `[${p}]` : `${i ? "." : ""}${String(p)}`).join("");
@@ -20650,17 +21058,24 @@ function validateManifest(json2) {
   if (!parsed.success) return { ok: false, errors: manifestProblems(parsed.error) };
   const m = parsed.data;
   const errors = [];
-  if (m.source.type !== "poll") errors.push(`source: a push source ${NEEDS_NEWER}`);
-  if (m.minEngine > ENGINE) errors.push(`minEngine ${m.minEngine}: ${NEEDS_NEWER}`);
-  for (const s of m.permissions.surfaces)
-    if (s !== "glance") errors.push(`permissions.surfaces: "${s}" ${NEEDS_NEWER} (engine 1 fills the glance page only)`);
-  if (!m.permissions.surfaces.includes("glance")) errors.push('permissions.surfaces: a poll plugin shows a glance page, so it needs "glance"');
-  if (m.permissions.ask) errors.push(`permissions.ask: ${NEEDS_NEWER}`);
-  m.permissions.hosts.forEach((h2, i) => {
-    const why = hostProblem(h2);
-    if (why) errors.push(`permissions.hosts[${i}]: "${h2}" is ${why}`);
-  });
+  if (m.minEngine > MAX_ENGINE) errors.push(`minEngine ${m.minEngine}: ${NEEDS_NEWER}`);
   if (utf8Encode(m.id).length > PLUGIN_ID_MAX) errors.push(`id: at most ${PLUGIN_ID_MAX} bytes`);
+  if (m.source.type === "poll") {
+    for (const s of m.permissions.surfaces)
+      if (s !== "glance") errors.push(`permissions.surfaces: "${s}" ${NEEDS_NEWER} (a poll plugin fills the glance page only)`);
+    if (!m.permissions.surfaces.includes("glance")) errors.push('permissions.surfaces: a poll plugin shows a glance page, so it needs "glance"');
+    if (m.permissions.ask) errors.push(`permissions.ask: ${NEEDS_NEWER} (only a push plugin can ask)`);
+    if (!m.glance) errors.push("glance: is required (the page a poll plugin fills)");
+    if (m.permissions.hosts.length < 1) errors.push("permissions.hosts: a poll plugin needs 1 to 4 hosts");
+    m.permissions.hosts.forEach((h2, i) => {
+      const why = hostProblem(h2);
+      if (why) errors.push(`permissions.hosts[${i}]: "${h2}" is ${why}`);
+    });
+  } else {
+    if (m.minEngine < PUSH_ENGINE) errors.push(`minEngine: a push plugin needs ${PUSH_ENGINE} (older Maggys do not run push jobs)`);
+    if (m.permissions.hosts.length) errors.push("permissions.hosts: a push plugin fetches nothing (it takes posts from your network): no hosts");
+    if (m.glance) errors.push("glance: a push plugin has its glance pages in its routes (source.routes[].glance)");
+  }
   if (errors.length) return { ok: false, errors };
   const manifest = m;
   const dry = compileJob(manifest, dryRunSettings(manifest));
@@ -21789,7 +22204,8 @@ var registryPluginSchema = external_exports.strictObject({
   icon: external_exports.enum(ICON_NAMES),
   author: external_exports.string().min(1).max(40),
   minEngine: external_exports.int().min(1),
-  hosts: external_exports.array(external_exports.string().min(4).max(95)).min(1).max(4),
+  hosts: external_exports.array(external_exports.string().min(4).max(95)).max(4),
+  // none for a push plugin
   surfaces: external_exports.array(external_exports.enum(SURFACES)).min(1).max(3)
 });
 var revokedSchema = external_exports.strictObject({
@@ -21916,8 +22332,30 @@ function glancePaths(g) {
   }
   return { uses, eaches };
 }
+function routePaths(r) {
+  const out = [];
+  const field = (f, where3) => {
+    if (!Array.isArray(f)) return;
+    for (const st of f) if ((st[0] === "path" || st[0] === "defpath") && typeof st[1] === "string") out.push({ where: where3, path: st[1] });
+  };
+  (r.when ?? []).forEach(([path]) => out.push({ where: "when", path }));
+  if (r.card) ["title", "body", "icon", "key"].forEach((k) => field(r.card[k], `card.${k}`));
+  field(r.dismiss, "dismiss");
+  if (r.glance) {
+    const g = glancePaths(r.glance);
+    g.uses.forEach((u) => out.push({ where: u.where, path: u.path }));
+  }
+  return out;
+}
+function routeMatches(r, post) {
+  return (r.when ?? []).every(([path, lit]) => {
+    const v = resolvePath(post, post, path);
+    if (Array.isArray(lit)) return typeof v === "string" && lit.includes(v);
+    return v !== MISSING && typeof v === typeof lit && v === lit;
+  });
+}
 function checkPlugin(files, opts) {
-  const r = { dir: files.dir, errors: [], notes: [] };
+  const r = { dir: files.dir, errors: [], warnings: [], notes: [] };
   const err2 = (m2) => r.errors.push(m2);
   if (files.manifestText === null) {
     err2(`plugins/${files.dir}/manifest.json is missing`);
@@ -21942,9 +22380,12 @@ function checkPlugin(files, opts) {
   r.manifestBytes = utf8Encode(files.manifestText);
   if (!m.id.startsWith(opts.namespace + "/")) err2(`id: "${m.id}" must be in the namespace ${opts.namespace}`);
   else if (m.id.slice(opts.namespace.length + 1) !== files.dir) err2(`id: "${m.id}" must be in the folder plugins/${m.id.slice(opts.namespace.length + 1)}/, not plugins/${files.dir}/`);
+  const push = m.source.type === "push";
   let settings = null;
-  if (files.settingsText === null) err2("samples/settings.json is missing (example settings for the compiler)");
-  else {
+  if (files.settingsText === null) {
+    if (push) settings = {};
+    else err2("samples/settings.json is missing (example settings for the compiler)");
+  } else {
     try {
       const s = JSON.parse(files.settingsText);
       if (s && typeof s === "object" && !Array.isArray(s)) settings = s;
@@ -21953,15 +22394,25 @@ function checkPlugin(files, opts) {
       err2(`samples/settings.json is not valid JSON: ${e.message}`);
     }
   }
-  const responses = [];
-  if (!files.responses.length) err2("samples/ needs at least one *.response.json (a recorded response of the API)");
-  for (const f of files.responses) {
-    try {
-      responses.push({ name: f.name, json: JSON.parse(f.text) });
-    } catch (e) {
-      err2(`samples/${f.name} is not valid JSON: ${e.message}`);
+  const parseAll = (list) => {
+    const out = [];
+    for (const f of list) {
+      try {
+        out.push({ name: f.name, json: JSON.parse(f.text) });
+      } catch (e) {
+        err2(`samples/${f.name} is not valid JSON: ${e.message}`);
+      }
     }
-  }
+    return out;
+  };
+  if (push) {
+    if (files.responses.length) err2("a push plugin has samples/*.post.json (example posts), not *.response.json");
+    if (!files.posts?.length) err2("samples/ needs at least one *.post.json (an example of what is posted to the plugin: a JSON object)");
+  } else if (files.posts?.length) err2("a poll plugin has samples/*.response.json, not *.post.json");
+  else if (!files.responses.length) err2("samples/ needs at least one *.response.json (a recorded response of the API)");
+  const responses = parseAll(files.responses);
+  const posts = parseAll(files.posts ?? []);
+  for (const p of posts) if (!p.json || typeof p.json !== "object" || Array.isArray(p.json)) err2(`samples/${p.name} must be a JSON object (what a post is)`);
   let job = null;
   if (settings) {
     const c = compileJob(m, settings);
@@ -21973,7 +22424,7 @@ function checkPlugin(files, opts) {
       r.notes.push(`job ${r.jobBytes} bytes`);
     }
   }
-  if (job && responses.length) {
+  if (job && job.engine === 1 && responses.length) {
     const { uses, eaches } = glancePaths(job.glance);
     const anywhere = (path) => responses.some((x) => resolvePath(x.json, x.json, path) !== MISSING);
     for (const u of uses)
@@ -21989,6 +22440,18 @@ function checkPlugin(files, opts) {
         if (!ok) err2(`${u.where}: the path ${u.path} is not in any item of ${e.each} in the sample responses`);
       }
     }
+  }
+  if (job && job.engine === 2 && posts.length) {
+    const routes = job.push.routes;
+    const objs = posts.map((p) => p.json);
+    routes.forEach((route2, i) => {
+      for (const u of routePaths(route2))
+        if (!objs.some((o) => resolvePath(o, o, u.path) !== MISSING)) err2(`source.routes[${i}] ${u.where}: the path ${u.path} is not in any sample post (add a post that has it, or fix the path)`);
+      if (!objs.some((o) => routes.findIndex((x) => routeMatches(x, o)) === i))
+        r.warnings.push(`source.routes[${i}] is reached by no sample post (it would never be tried: add a sample, or a condition may be wrong)`);
+    });
+    const unmatched = posts.filter((p) => routes.findIndex((x) => routeMatches(x, p.json)) < 0).length;
+    if (unmatched) r.notes.push(`${unmatched} sample post(s) match no route`);
   }
   const pub = opts.published?.plugins.find((p) => p.id === m.id);
   if (pub && r.manifestBytes) {
@@ -22034,8 +22497,14 @@ function loadPlugins(dir) {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`${dir} is not a folder`);
   return readdirSync(dir).filter((n) => !n.startsWith(".") && statSync(join(dir, n)).isDirectory()).sort().map((n) => {
     const samples = join(dir, n, "samples");
-    const responses = existsSync(samples) ? readdirSync(samples).filter((f) => f.endsWith(".response.json")).sort().map((f) => ({ name: f, text: readFileSync(join(samples, f), "utf8") })) : [];
-    return { dir: n, manifestText: readIf(join(dir, n, "manifest.json")), settingsText: readIf(join(samples, "settings.json")), responses };
+    const list = (suffix) => existsSync(samples) ? readdirSync(samples).filter((f) => f.endsWith(suffix)).sort().map((f) => ({ name: f, text: readFileSync(join(samples, f), "utf8") })) : [];
+    return {
+      dir: n,
+      manifestText: readIf(join(dir, n, "manifest.json")),
+      settingsText: readIf(join(samples, "settings.json")),
+      responses: list(".response.json"),
+      posts: list(".post.json")
+    };
   });
 }
 function loadConfig(path) {
@@ -22081,6 +22550,7 @@ function formatReport(s) {
   for (const r of s.reports) {
     lines.push(`${r.errors.length ? "FAIL" : "ok  "} ${r.id ?? r.dir}${r.version ? " " + r.version : ""}${r.notes.length ? " (" + r.notes.join(", ") + ")" : ""}`);
     r.errors.forEach((e) => lines.push(`       ${e}`));
+    r.warnings.forEach((w) => lines.push(`       warn: ${w}`));
   }
   s.errors.forEach((e) => lines.push(`FAIL ${e}`));
   s.warnings.forEach((w) => lines.push(`warn ${w}`));

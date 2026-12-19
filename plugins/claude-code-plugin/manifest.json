@@ -1,0 +1,188 @@
+{
+  "$schema": "../../manifest.schema.json",
+  "schema": 1,
+  "id": "@maggy/claude-code-plugin",
+  "name": "Claude Code",
+  "version": "1.0.0",
+  "description": "Allow or deny Claude Code's permission requests on Maggy, and see when it is done or stuck. Needs the Maggy plugin for Claude Code on the computer that runs it (xavieroyj/maggy-claude-code-plugin).",
+  "author": "Maggy",
+  "icon": "code",
+  "minEngine": 2,
+  "permissions": {
+    "surfaces": [
+      "card",
+      "eyes"
+    ],
+    "ask": true
+  },
+  "source": {
+    "type": "push",
+    "routes": [
+      {
+        "when": {
+          "$.hook_event_name": "PermissionRequest",
+          "$.tool_name": "Bash"
+        },
+        "card": {
+          "icon": "terminal",
+          "title": "Allow {{$.tool_name}}?",
+          "body": "{{$.tool_input.command | truncate(400)}}",
+          "actions": [
+            {
+              "id": "allow",
+              "label": "Allow"
+            },
+            {
+              "id": "deny",
+              "label": "Deny"
+            }
+          ],
+          "timeout": 50,
+          "key": "{{$.session_id}}"
+        },
+        "answers": {
+          "allow": {
+            "hookSpecificOutput": {
+              "hookEventName": "PermissionRequest",
+              "decision": {
+                "behavior": "allow"
+              }
+            }
+          },
+          "deny": {
+            "hookSpecificOutput": {
+              "hookEventName": "PermissionRequest",
+              "decision": {
+                "behavior": "deny",
+                "message": "Denied on Maggy"
+              }
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "$.hook_event_name": "PermissionRequest",
+          "$.tool_name": [
+            "Edit",
+            "Write",
+            "MultiEdit",
+            "NotebookEdit"
+          ]
+        },
+        "card": {
+          "icon": "code",
+          "title": "Allow {{$.tool_name}}?",
+          "body": "{{$.tool_input.file_path | default($.tool_input.notebook_path) | default('See the terminal') | truncate(400)}}",
+          "actions": [
+            {
+              "id": "allow",
+              "label": "Allow"
+            },
+            {
+              "id": "deny",
+              "label": "Deny"
+            }
+          ],
+          "timeout": 50,
+          "key": "{{$.session_id}}"
+        },
+        "answers": {
+          "allow": {
+            "hookSpecificOutput": {
+              "hookEventName": "PermissionRequest",
+              "decision": {
+                "behavior": "allow"
+              }
+            }
+          },
+          "deny": {
+            "hookSpecificOutput": {
+              "hookEventName": "PermissionRequest",
+              "decision": {
+                "behavior": "deny",
+                "message": "Denied on Maggy"
+              }
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "$.hook_event_name": "PermissionRequest"
+        },
+        "card": {
+          "icon": "info",
+          "title": "Allow {{$.tool_name}}?",
+          "body": "{{$.tool_input.description | default($.tool_input.file_path) | default($.tool_input.url) | default($.tool_input.pattern) | default($.tool_input.command) | default('See the terminal') | truncate(400)}}",
+          "actions": [
+            {
+              "id": "allow",
+              "label": "Allow"
+            },
+            {
+              "id": "deny",
+              "label": "Deny"
+            }
+          ],
+          "timeout": 50,
+          "key": "{{$.session_id}}"
+        },
+        "answers": {
+          "allow": {
+            "hookSpecificOutput": {
+              "hookEventName": "PermissionRequest",
+              "decision": {
+                "behavior": "allow"
+              }
+            }
+          },
+          "deny": {
+            "hookSpecificOutput": {
+              "hookEventName": "PermissionRequest",
+              "decision": {
+                "behavior": "deny",
+                "message": "Denied on Maggy"
+              }
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "$.hook_event_name": [
+            "PostToolUse",
+            "PostToolUseFailure",
+            "UserPromptSubmit"
+          ]
+        },
+        "dismiss": "{{$.session_id}}"
+      },
+      {
+        "when": {
+          "$.hook_event_name": "Stop"
+        },
+        "dismiss": "{{$.session_id}}",
+        "eyes": "happy"
+      },
+      {
+        "when": {
+          "$.hook_event_name": "StopFailure"
+        },
+        "dismiss": "{{$.session_id}}",
+        "eyes": "sad"
+      },
+      {
+        "when": {
+          "$.hook_event_name": "Notification",
+          "$.notification_type": "idle_prompt"
+        },
+        "card": {
+          "icon": "bell",
+          "title": "Claude is waiting for you",
+          "timeout": 30
+        }
+      }
+    ]
+  }
+}
