@@ -318,6 +318,18 @@
                   "card": {
                     "type": "object",
                     "properties": {
+                      "animation": {
+                        "type": "string",
+                        "enum": [
+                          "paper-plane",
+                          "terminal",
+                          "stamp",
+                          "heartbeat",
+                          "orbit",
+                          "pulse",
+                          "fade"
+                        ]
+                      },
                       "title": {
                         "type": "string",
                         "minLength": 1,
@@ -368,10 +380,19 @@
                         }
                       }
                     },
-                    "required": [
-                      "title"
-                    ],
-                    "additionalProperties": false
+                    "additionalProperties": false,
+                    "anyOf": [
+                      {
+                        "required": [
+                          "title"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "body"
+                        ]
+                      }
+                    ]
                   },
                   "answers": {
                     "type": "object",

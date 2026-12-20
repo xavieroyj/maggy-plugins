@@ -15,26 +15,91 @@ builds, signs and publishes the index. **Nothing is published by hand.**
 
 ## What a plugin is
 
-**Data, never code.** A plugin is one JSON manifest. The phone app turns it, plus the settings the user typed, into a small
-*job*; Maggy runs the job on its own Wi-Fi: it fetches one public HTTPS API on a schedule and shows the result as a page
-(a title, an icon, a big value, up to four rows or a rotating list). No code from a plugin runs on the phone or on Maggy,
-and a plugin can only reach the hosts it declares.
+The phone app compiles a JSON manifest and the user's settings into a small *job* for Maggy.
+A **poll** plugin fetches a public HTTPS API on a schedule and displays a glance page.
+A **push** plugin receives JSON from a sender on the local network and can show a card, play an eye reaction or update a page.
+The manifest contains data only. Maggy provides the rendering and runs no plugin code.
 
-The manifest is described by [`manifest.schema.json`](manifest.schema.json) (point your editor at it with
-`"$schema": "../../manifest.schema.json"`, as the official ones do: it completes and checks as you type), and in full in
-the design document, [PLUGINS.md §4 and §6](https://github.com/xavieroyj/maggy) (private for now; the schema's
-descriptions and the two official plugins are the reference until it is public). Start from the one that is closest to
-yours: [`plugins/weather`](plugins/weather) (settings, a place, a lookup table) or [`plugins/hacker-news`](plugins/hacker-news)
-(a rotating list, no settings).
+Point your editor at [`manifest.schema.json`](manifest.schema.json) with `"$schema": "../../manifest.schema.json"`.
+Start with [Weather](plugins/weather) for settings and lookup tables, [Hacker News](plugins/hacker-news) for a
+rotating list, or [Claude Code](plugins/claude-code-plugin) for permission prompts and replies.
 
 ```
 plugins/<name>/manifest.json            the plugin; "id" is "@maggy/<name>"
 plugins/<name>/samples/settings.json    example settings (what a user might type)
-plugins/<name>/samples/*.response.json  recorded responses of the API (at least one)
+plugins/<name>/samples/*.response.json  poll only: example API responses
+plugins/<name>/samples/*.post.json      push only: example JSON request bodies
 registry.config.json                    namespace, name and the public key of the registry
 revoked.json                            plugins turned off on every phone (see Revocation)
 tools/maggy-plugin-check.mjs            the checker CI runs (a single file; Node 22+)
 ```
+
+## Write a push card
+
+In [your registry](#host-your-own-registry), replace `@yourname` with your namespace. Save this as
+`plugins/build-note/manifest.json`:
+
+```json
+{
+  "$schema": "../../manifest.schema.json",
+  "schema": 1,
+  "id": "@yourname/build-note",
+  "name": "Build",
+  "version": "1.0.0",
+  "description": "Show a short message when a local build finishes.",
+  "author": "Your name",
+  "icon": "code",
+  "minEngine": 2,
+  "permissions": { "surfaces": ["card"] },
+  "source": {
+    "type": "push",
+    "routes": [
+      {
+        "when": { "$.event": "finished" },
+        "card": {
+          "body": "{{$.message | truncate(400)}}",
+          "animation": "fade",
+          "timeout": 20
+        }
+      }
+    ]
+  }
+}
+```
+
+Create `plugins/build-note/samples/settings.json` containing `{}` and
+`plugins/build-note/samples/finished.post.json` containing `{"event":"finished","message":"All checks passed."}`.
+Run the [local checker](#checking-locally). After installation, send that same JSON object to the plugin's
+push URL with `Content-Type: application/json` and `Authorization: Bearer <plugin token>`. Keep the token out of
+manifests, sample files and logs. Use HTTPS with the device certificate verified.
+
+Maggy runs the first matching route. This example displays the **BUILD** badge and the message.
+Supply `card.title`, `card.body`, or both. Omit `title` for a body-only card. A title template that resolves
+to missing or empty data still falls back to the plugin id's name. The top-level `icon` identifies the plugin;
+`card.icon` is optional. Omit it for text alone.
+
+### Choose an entrance
+
+Omit `card.animation` for an immediate card. To animate one route, set its `card.animation` to one of these
+literal strings. The colors follow the user's eye color. No image files are needed.
+
+| Value | What appears before or with the card | Duration |
+| --- | --- | ---: |
+| `fade` | Badge and content fade in together, with no introductory graphic | 200 ms |
+| `terminal` | Terminal prompt with a blinking cursor | 860 ms |
+| `stamp` | A checkmark drawn inside a circle | 860 ms |
+| `heartbeat` | A heart outline beats twice | 860 ms |
+| `orbit` | A dot with a trail circles the center | 860 ms |
+| `pulse` | Two expanding rings | 860 ms |
+| `paper-plane` | A plane flies up, unfolds and fades into the card; the final card omits its icon | 1,640 ms |
+
+Animation and delivery are independent. By default, a card can queue. On devices supporting live-only delivery,
+send `Maggy-Delivery: live-only` as an HTTP header to require immediate availability. A busy device replies
+`503` with `Maggy-Result: busy`. For a live-only card without actions, `shown` means the reveal finished;
+it doesn't confirm the person read it. Action cards wait for an answer or timeout over HTTPS.
+
+Use an app and firmware that support these options. For older installations, include `title` and omit
+`animation`. Keep time-sensitive prompts immediate so the recipient has the full response window.
 
 ## Checking locally
 
@@ -48,7 +113,7 @@ plugin, with a message that names the file and field:
 
 - the manifest passes the schema and the compiler's own checks (templates, filters, hosts, secrets, icons, limits);
 - the id is `@maggy/<name>` and the folder is `plugins/<name>/`;
-- `samples/settings.json` and at least one `samples/*.response.json` exist and are JSON; the manifest **compiles with the
+- `samples/settings.json` and at least one `samples/*.response.json` (poll) or `samples/*.post.json` (push) exist and are JSON; the manifest **compiles with the
   sample settings**, and the compiled job is at most 4096 bytes;
 - **every response path the glance reads exists in at least one sample response** (`$.current.temperature_2m`, the paths
   inside an `each`, ...). Record a real response with `curl`; trim it if it is long (Maggy reads at most 64 KB), but keep

@@ -20836,9 +20836,12 @@ function compilePush(ctx, m, errors) {
     if (r.card) {
       need("card", "card");
       const c = r.card;
-      const card = { title: [] };
-      const title = guard(errors, `${pfx}.card.title`, () => compileField(ctx, c.title, false));
-      if (title) card.title = title;
+      const card = {};
+      if (c.animation !== void 0) card.animation = c.animation;
+      if (c.title !== void 0) {
+        const title = guard(errors, `${pfx}.card.title`, () => compileField(ctx, c.title, false));
+        if (title) card.title = title;
+      }
       if (c.body !== void 0) {
         const f = guard(errors, `${pfx}.card.body`, () => compileField(ctx, c.body, false));
         if (f) card.body = f;
@@ -20907,6 +20910,7 @@ function compilePush(ctx, m, errors) {
 var SETTING_TYPES = ["text", "number", "choice", "toggle", "secret", "place"];
 var SURFACES = ["glance", "card", "eyes"];
 var ON_BATTERY = ["normal", "slower", "skip"];
+var CARD_ANIMATIONS = ["paper-plane", "terminal", "stamp", "heartbeat", "orbit", "pulse", "fade"];
 var DURATION = /^(0|\d{1,7}[smhd])$/;
 var durationMsg = 'must be a duration like "30m", "2h" or "90s"';
 var duration3 = external_exports.string().regex(DURATION, durationMsg);
@@ -20971,7 +20975,9 @@ var pollSource = external_exports.strictObject({
   })
 });
 var routeCard = external_exports.strictObject({
-  title: template(200),
+  animation: external_exports.enum(CARD_ANIMATIONS).optional(),
+  // opt-in arrival animation; fade reveals card content directly over 200 ms; omitted cards use the standard immediate presentation
+  title: template(200).optional(),
   body: template(200).optional(),
   icon: template(200).optional(),
   timeout: external_exports.int().min(JOB_LIMITS.cardTimeoutMin).max(JOB_LIMITS.cardTimeoutMax).optional(),
@@ -20985,7 +20991,7 @@ var routeCard = external_exports.strictObject({
     })
   ).min(1).max(JOB_LIMITS.actions).optional()
   // only with permissions.ask; answered over HTTPS only
-});
+}).refine((card) => card.title !== void 0 || card.body !== void 0, "a title or body is required").meta({ anyOf: [{ required: ["title"] }, { required: ["body"] }] });
 var routeWhen = external_exports.record(external_exports.string().min(1).max(120), external_exports.union([external_exports.string().max(200), external_exports.number(), external_exports.boolean(), external_exports.array(external_exports.string().max(200)).min(2).max(JOB_LIMITS.whenAlternatives)])).refine((w) => Object.keys(w).length <= JOB_LIMITS.when, `at most ${JOB_LIMITS.when} conditions`);
 var route = external_exports.strictObject({
   when: routeWhen.optional(),
